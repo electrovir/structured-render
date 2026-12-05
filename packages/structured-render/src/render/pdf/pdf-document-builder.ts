@@ -126,6 +126,7 @@ export class PdfDocumentBuilder {
         const {PDFDocument, StandardFonts} = await import('@cantoo/pdf-lib');
 
         const pdfDoc = await PDFDocument.create();
+        symbolFonts.set(pdfDoc, pdfDoc.embedStandardFont(StandardFonts.Symbol));
 
         const [
             regular,
@@ -215,13 +216,25 @@ export class PdfDocumentBuilder {
         }>,
     ): Promise<void> {
         const colors = await getPdfColors();
-        this.currentPage.drawText(sanitizeText(text, font), {
-            x: x ?? this.contentX,
-            y: y ?? this.cursorY - size,
-            size,
-            font,
-            color: color ?? colors.black,
-        });
+        let runX = x ?? this.contentX;
+        for (const run of splitIntoFontRuns(text, font)) {
+            /**
+             * Each `drawText` call adds an entry to the page's font dictionary after scanning every
+             * existing entry, so drawing invisible runs past the page edge would make long
+             * unwrapped lines of mixed fonts quadratic.
+             */
+            if (runX >= this.currentPage.getWidth()) {
+                break;
+            }
+            this.currentPage.drawText(run.text, {
+                x: runX,
+                y: y ?? this.cursorY - size,
+                size,
+                font: run.font,
+                color: color ?? colors.black,
+            });
+            runX += run.font.widthOfTextAtSize(run.text, size);
+        }
     }
 
     /**
@@ -646,24 +659,71 @@ export async function drawTableRow({
 
 /** Measure the width of text with a given font and size. */
 export function measureTextWidth(text: string, font: PDFFont, fontSize: number): number {
-    return font.widthOfTextAtSize(sanitizeText(text, font), fontSize);
+    return splitIntoFontRuns(text, font).reduce(
+        (width, run) => width + run.font.widthOfTextAtSize(run.text, fontSize),
+        0,
+    );
+}
+
+const symbolFonts = new WeakMap<PDFDocument, PDFFont>();
+
+/**
+ * Pdf-lib standard fonts only encode WinAnsi (Latin-1) characters, so characters `font` can't
+ * encode are drawn in the standard Symbol font (which covers arrows, Greek, and math symbols)
+ * instead. Characters neither font can encode become `?`.
+ */
+function splitIntoFontRuns(text: string, font: PDFFont) {
+    const symbolFont = symbolFonts.get(font.doc);
+    /** Split by code point because font character sets are code points. */
+    const charRuns = Array.from(text).map((char) => {
+        return canEncode(font, char)
+            ? {
+                  text: char,
+                  font,
+              }
+            : symbolFont && canEncode(symbolFont, char)
+              ? {
+                    text: char,
+                    font: symbolFont,
+                }
+              : {
+                    text: '?',
+                    font,
+                };
+    });
+    const runStarts = charRuns.flatMap((charRun, index) => {
+        return charRuns[index - 1]?.font === charRun.font
+            ? []
+            : [
+                  {
+                      index,
+                      font: charRun.font,
+                  },
+              ];
+    });
+
+    return runStarts.map((runStart, startIndex) => {
+        return {
+            text: charRuns
+                .slice(runStart.index, runStarts[startIndex + 1]?.index ?? charRuns.length)
+                .map((charRun) => charRun.text)
+                .join(''),
+            font: runStart.font,
+        };
+    });
 }
 
 /**
- * Replace characters that the font cannot encode with a fallback. pdf-lib standard fonts only
- * support WinAnsi (Latin-1) characters.
+ * Cached because it's checked per character. `encodeText` can't be used to check instead: it
+ * silently encodes unsupported characters as `?`.
  */
-function sanitizeText(text: string, font: PDFFont): string {
-    const result: string[] = [];
+const fontCharacterSets = new WeakMap<PDFFont, Set<number>>();
 
-    for (const char of text) {
-        try {
-            font.encodeText(char);
-            result.push(char);
-        } catch {
-            result.push('?');
-        }
+function canEncode(font: PDFFont, char: string): boolean {
+    const existing = fontCharacterSets.get(font);
+    const characterSet = existing ?? new Set(font.getCharacterSet());
+    if (!existing) {
+        fontCharacterSets.set(font, characterSet);
     }
-
-    return result.join('');
+    return characterSet.has(char.codePointAt(0) ?? Number.NaN);
 }

@@ -1,7 +1,7 @@
 import {assert} from '@augment-vir/assert';
 import {createArray} from '@augment-vir/common';
 import {describe, extractTestNameAsDir, it} from '@augment-vir/test';
-import {ColorTypes, PDFDocument} from '@cantoo/pdf-lib';
+import {ColorTypes, PDFDocument, StandardFonts} from '@cantoo/pdf-lib';
 import {compareImages} from '@virmator/test/dist/web-screenshot-plugin/compare-images.js';
 import {existsSync} from 'node:fs';
 import {cp, mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -208,6 +208,49 @@ describe(renderToPdf.name, () => {
         builder.newPage();
 
         assert.isApproximately(builder.getCursorY() - headerPageCursorY, 36, 0.001);
+    });
+
+    it('measures characters outside WinAnsi with the Symbol font', async () => {
+        const builder = await PdfDocumentBuilder.create();
+        const symbolFont = await builder.pdfDoc.embedFont(StandardFonts.Symbol);
+
+        assert.isApproximately(
+            measureTextWidth('a→b', builder.fonts.regular, 8),
+            builder.fonts.regular.widthOfTextAtSize('ab', 8) + symbolFont.widthOfTextAtSize('→', 8),
+            0.001,
+        );
+    });
+
+    it('draws characters neither font can encode as ?', async () => {
+        const builder = await PdfDocumentBuilder.create();
+
+        assert.isApproximately(
+            measureTextWidth('a\u{1F600}b', builder.fonts.regular, 8),
+            builder.fonts.regular.widthOfTextAtSize('a?b', 8),
+            0.001,
+        );
+    });
+
+    it('renders text mixing WinAnsi, Symbol, and unsupported characters', async () => {
+        const pdfBytes = await renderToPdf(
+            [
+                {
+                    sections: [
+                        {
+                            type: StructuredRenderSectionType.text,
+                            text: 'a→b \u{1F600} ≥ c',
+                        },
+                    ],
+                },
+            ],
+            'mixed-fonts.pdf',
+            {
+                icons: {},
+            },
+        );
+        const pdfDoc = await PDFDocument.load(pdfBytes);
+
+        assert.isLengthExactly(pdfDoc.getPages(), 1);
     });
 
     it('sizes columns proportionally to their full text when everything fits', async () => {
