@@ -29,12 +29,14 @@ import {
 } from '../../structured-render-data/structured-render-section.js';
 import {type RenderOptions} from '../render-types.js';
 import {
+    computeTableColumnWidths,
+    drawTableRow,
     getPdfColors,
     measureTextWidth,
     pdfFontSizes,
     sectionGap,
-    wrapText,
     type PdfDocumentBuilder,
+    type TableStyleConfig,
 } from './pdf-document-builder.js';
 import {renderMarkdownTokensToPdf} from './pdf-markdown-renderer.js';
 
@@ -595,8 +597,6 @@ function drawIcon(
 
 type TableHeader = StructuredRenderTable['headers'][number];
 
-type TableStyleConfig = {font: PDFFont; size: number; color: Color};
-
 async function renderHorizontalTable({
     section,
     visibleHeaders,
@@ -611,20 +611,45 @@ async function renderHorizontalTable({
     styleConfig: Readonly<TableStyleConfig>;
 }>): Promise<void> {
     const cellPadding = 3;
-    const columnWidths = computeColumnWidths({
-        section,
-        visibleHeaders,
-        builder,
-        options,
+    const headerCells = visibleHeaders.map((header) => {
+        return header.text ? extractSectionText(header.text, options) : header.key;
+    });
+    const entryRows = section.entries.map((entry) => {
+        return {
+            entry,
+            cells: visibleHeaders.map((header) => {
+                const cellData = entry.data[header.key];
+                const cellSections = ensureArray(cellData).filter(check.isTruthy);
+                return cellSections
+                    .map((cellSection) => extractSectionText(cellSection, options))
+                    .filter(check.isTruthy)
+                    .join(' ');
+            }),
+        };
+    });
+    const columnWidths = computeTableColumnWidths({
+        columns: headerCells.map((headerCell, columnIndex) => {
+            return [
+                {
+                    text: headerCell,
+                    font: builder.fonts.bold,
+                },
+                ...entryRows.map(({cells}) => {
+                    return {
+                        text: cells[columnIndex] || '',
+                        font: styleConfig.font,
+                    };
+                }),
+            ];
+        }),
+        availableWidth: builder.contentWidth,
         cellPadding,
-        styleConfig,
+        fontSize: styleConfig.size,
     });
 
     /** Draw header row. */
     await drawTableRow({
-        cells: visibleHeaders.map((header) => {
-            return header.text ? extractSectionText(header.text, options) : header.key;
-        }),
+        cells: headerCells,
         columnWidths,
         builder,
         cellPadding,
@@ -633,16 +658,7 @@ async function renderHorizontalTable({
     });
 
     /** Draw data rows. */
-    for (const entry of section.entries) {
-        const cells = visibleHeaders.map((header) => {
-            const cellData = entry.data[header.key];
-            const cellSections = ensureArray(cellData).filter(check.isTruthy);
-            return cellSections
-                .map((cellSection) => extractSectionText(cellSection, options))
-                .filter(check.isTruthy)
-                .join(' ');
-        });
-
+    for (const {entry, cells} of entryRows) {
         await drawTableRow({
             cells,
             columnWidths,
@@ -721,144 +737,4 @@ async function renderVerticalTable({
             styleConfig,
         });
     }
-}
-
-function computeColumnWidths({
-    section,
-    visibleHeaders,
-    builder,
-    options,
-    cellPadding,
-    styleConfig,
-}: Readonly<{
-    section: Readonly<StructuredRenderTable>;
-    visibleHeaders: ReadonlyArray<TableHeader>;
-    builder: PdfDocumentBuilder;
-    options: Readonly<RenderOptions>;
-    cellPadding: number;
-    styleConfig: Readonly<TableStyleConfig>;
-}>): number[] {
-    const minColumnWidth = 25;
-    const dataFont = styleConfig.font;
-
-    const naturalWidths = visibleHeaders.map((header) => {
-        const headerText = header.text ? extractSectionText(header.text, options) : header.key;
-        let maxWidth = measureTextWidth(headerText, builder.fonts.bold, styleConfig.size);
-
-        section.entries.forEach((entry) => {
-            const cellData = entry.data[header.key];
-            const cellSections = ensureArray(cellData).filter(check.isTruthy);
-            const cellText = cellSections
-                .map((cellSection) => extractSectionText(cellSection, options))
-                .filter(check.isTruthy)
-                .join(' ');
-            const cellWidth = measureTextWidth(cellText, dataFont, styleConfig.size);
-            maxWidth = Math.max(maxWidth, cellWidth);
-        });
-
-        return maxWidth + cellPadding * 2;
-    });
-
-    const totalNatural = naturalWidths.reduce((sum, width) => sum + width, 0);
-    const availableWidth = builder.contentWidth;
-
-    if (totalNatural <= availableWidth) {
-        /** Distribute extra space proportionally. */
-        const scale = availableWidth / totalNatural;
-        return naturalWidths.map((width) => width * scale);
-    }
-
-    /** Shrink proportionally but respect minimum width. */
-    return naturalWidths.map((width) => {
-        return Math.max(minColumnWidth, (width / totalNatural) * availableWidth);
-    });
-}
-
-async function drawTableRow({
-    cells,
-    columnWidths,
-    builder,
-    cellPadding,
-    isHeader,
-    boldFirstCell,
-    styleConfig,
-}: Readonly<{
-    cells: ReadonlyArray<string>;
-    columnWidths: ReadonlyArray<number>;
-    builder: PdfDocumentBuilder;
-    cellPadding: number;
-    isHeader: boolean;
-    boldFirstCell?: boolean | undefined;
-    styleConfig: Readonly<TableStyleConfig>;
-}>): Promise<void> {
-    const fontSize = styleConfig.size;
-    const lineH = builder.lineHeight(fontSize);
-
-    /** Wrap each cell's text and determine the row height from the tallest cell. */
-    const cellWrappedLines = cells.map((cellText, cellIndex) => {
-        const columnWidth = columnWidths[cellIndex] ?? 60;
-        const useBold = isHeader || (boldFirstCell && cellIndex === 0);
-        const font = useBold ? builder.fonts.bold : styleConfig.font;
-        const maxTextWidth = columnWidth - cellPadding * 2;
-        return wrapText({
-            text: cellText,
-            font,
-            fontSize,
-            maxWidth: maxTextWidth,
-        });
-    });
-
-    const maxLineCount = Math.max(1, ...cellWrappedLines.map((lines) => lines.length));
-    const rowHeight = maxLineCount * lineH + cellPadding * 2;
-
-    builder.ensureSpace(rowHeight);
-
-    const rowTop = builder.getCursorY();
-    const rowBottom = rowTop - rowHeight;
-    let cellX = builder.contentX;
-
-    if (isHeader) {
-        builder.drawRect({
-            x: builder.contentX,
-            y: rowBottom,
-            width: builder.contentWidth,
-            height: rowHeight,
-            fillColor: (await getPdfColors()).headerBackground,
-        });
-    }
-
-    for (const [
-        cellIndex,
-        lines,
-    ] of cellWrappedLines.entries()) {
-        const columnWidth = columnWidths[cellIndex] ?? 60;
-        const useBold = isHeader || (boldFirstCell && cellIndex === 0);
-        const font = useBold ? builder.fonts.bold : styleConfig.font;
-
-        for (const [
-            lineIndex,
-            line,
-        ] of lines.entries()) {
-            await builder.drawTextLine(line, {
-                font,
-                size: fontSize,
-                color: styleConfig.color,
-                x: cellX + cellPadding,
-                y: rowTop - cellPadding - fontSize - lineIndex * lineH,
-            });
-        }
-
-        cellX += columnWidth;
-    }
-
-    /** Draw row border. */
-    await builder.drawLine({
-        x1: builder.contentX,
-        y1: rowBottom,
-        x2: builder.contentX + builder.contentWidth,
-        y2: rowBottom,
-        color: (await getPdfColors()).tableBorder,
-    });
-
-    builder.advanceCursor(rowHeight);
 }

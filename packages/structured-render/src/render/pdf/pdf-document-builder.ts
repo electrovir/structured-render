@@ -406,7 +406,100 @@ export class PdfDocumentBuilder {
     }
 }
 
-/** Wrap text into lines that fit within maxWidth. */
+/**
+ * Column widths that fill `availableWidth`, sized like a browser's auto table layout: a column is
+ * never narrower than its widest word (unless those words alone overflow `availableWidth`), and the
+ * rest of the space goes to columns in proportion to how much their text would need to wrap.
+ */
+export function computeTableColumnWidths({
+    columns,
+    availableWidth,
+    cellPadding,
+    fontSize,
+}: Readonly<{
+    /** Each column's cells, header included. */
+    columns: ReadonlyArray<ReadonlyArray<Readonly<{text: string; font: PDFFont}>>>;
+    availableWidth: number;
+    cellPadding: number;
+    fontSize: number;
+}>): number[] {
+    const measuredColumns = columns.map((cells) => {
+        return cells.reduce(
+            (widths, cell) => {
+                return {
+                    minWidth: cell.text.split(/\s+/).reduce((widest, word) => {
+                        return Math.max(
+                            widest,
+                            measureTextWidth(word, cell.font, fontSize) + cellPadding * 2,
+                        );
+                    }, widths.minWidth),
+                    preferredWidth: Math.max(
+                        widths.preferredWidth,
+                        measureTextWidth(cell.text, cell.font, fontSize) + cellPadding * 2,
+                    ),
+                };
+            },
+            {
+                minWidth: cellPadding * 2,
+                preferredWidth: cellPadding * 2,
+            },
+        );
+    });
+
+    const totalPreferred = measuredColumns.reduce(
+        (sum, {preferredWidth}) => sum + preferredWidth,
+        0,
+    );
+
+    if (totalPreferred <= availableWidth) {
+        return measuredColumns.map(
+            ({preferredWidth}) => (preferredWidth / totalPreferred) * availableWidth,
+        );
+    }
+
+    const totalMin = measuredColumns.reduce((sum, {minWidth}) => sum + minWidth, 0);
+
+    if (totalMin >= availableWidth) {
+        return measuredColumns.map(({minWidth}) => (minWidth / totalMin) * availableWidth);
+    }
+
+    return measuredColumns.map(({minWidth, preferredWidth}) => {
+        return (
+            minWidth +
+            ((preferredWidth - minWidth) / (totalPreferred - totalMin)) *
+                (availableWidth - totalMin)
+        );
+    });
+}
+
+/** Split a word into pieces that each fit within maxWidth, breaking between characters. */
+function splitWordToFit({
+    word,
+    font,
+    fontSize,
+    maxWidth,
+}: Readonly<{word: string; font: PDFFont; fontSize: number; maxWidth: number}>): string[] {
+    if (measureTextWidth(word, font, fontSize) <= maxWidth) {
+        return [word];
+    }
+
+    return Array.from(word).reduce<string[]>((pieces, char) => {
+        const lastPiece = pieces.at(-1);
+
+        return lastPiece != undefined &&
+            measureTextWidth(lastPiece + char, font, fontSize) <= maxWidth
+            ? [
+                  ...pieces.slice(0, -1),
+                  lastPiece + char,
+              ]
+            : [
+                  ...pieces,
+                  char,
+              ];
+    }, []);
+}
+
+/** Wrap text into lines that fit within maxWidth. A word wider than maxWidth is broken across lines. */
 export function wrapText({
     text,
     font,
@@ -426,7 +519,17 @@ export function wrapText({
             return;
         }
 
-        const words = paragraph.split(/\s+/).filter(check.isTruthy);
+        const words = paragraph
+            .split(/\s+/)
+            .filter(check.isTruthy)
+            .flatMap((word) => {
+                return splitWordToFit({
+                    word,
+                    font,
+                    fontSize,
+                    maxWidth,
+                });
+            });
         let currentLine = '';
 
         words.forEach((word) => {
@@ -447,6 +550,98 @@ export function wrapText({
     });
 
     return allLines.length ? allLines : [''];
+}
+
+export type TableStyleConfig = {font: PDFFont; size: number; color: Color};
+
+/** Draws one table row, wrapping each cell to its column and sizing the row to the tallest cell. */
+export async function drawTableRow({
+    cells,
+    columnWidths,
+    builder,
+    cellPadding,
+    isHeader,
+    boldFirstCell,
+    styleConfig,
+}: Readonly<{
+    cells: ReadonlyArray<string>;
+    columnWidths: ReadonlyArray<number>;
+    builder: PdfDocumentBuilder;
+    cellPadding: number;
+    isHeader: boolean;
+    boldFirstCell?: boolean | undefined;
+    styleConfig: Readonly<TableStyleConfig>;
+}>): Promise<void> {
+    const fontSize = styleConfig.size;
+    const lineH = builder.lineHeight(fontSize);
+
+    /** Wrap each cell's text and determine the row height from the tallest cell. */
+    const cellWrappedLines = cells.map((cellText, cellIndex) => {
+        const columnWidth = columnWidths[cellIndex] ?? 60;
+        const useBold = isHeader || (boldFirstCell && cellIndex === 0);
+        const font = useBold ? builder.fonts.bold : styleConfig.font;
+        const maxTextWidth = columnWidth - cellPadding * 2;
+        return wrapText({
+            text: cellText,
+            font,
+            fontSize,
+            maxWidth: maxTextWidth,
+        });
+    });
+
+    const maxLineCount = Math.max(1, ...cellWrappedLines.map((lines) => lines.length));
+    const rowHeight = maxLineCount * lineH + cellPadding * 2;
+
+    builder.ensureSpace(rowHeight);
+
+    const rowTop = builder.getCursorY();
+    const rowBottom = rowTop - rowHeight;
+    let cellX = builder.contentX;
+
+    if (isHeader) {
+        builder.drawRect({
+            x: builder.contentX,
+            y: rowBottom,
+            width: builder.contentWidth,
+            height: rowHeight,
+            fillColor: (await getPdfColors()).headerBackground,
+        });
+    }
+
+    for (const [
+        cellIndex,
+        lines,
+    ] of cellWrappedLines.entries()) {
+        const columnWidth = columnWidths[cellIndex] ?? 60;
+        const useBold = isHeader || (boldFirstCell && cellIndex === 0);
+        const font = useBold ? builder.fonts.bold : styleConfig.font;
+
+        for (const [
+            lineIndex,
+            line,
+        ] of lines.entries()) {
+            await builder.drawTextLine(line, {
+                font,
+                size: fontSize,
+                color: styleConfig.color,
+                x: cellX + cellPadding,
+                y: rowTop - cellPadding - fontSize - lineIndex * lineH,
+            });
+        }
+
+        cellX += columnWidth;
+    }
+
+    /** Draw row border. */
+    await builder.drawLine({
+        x1: builder.contentX,
+        y1: rowBottom,
+        x2: builder.contentX + builder.contentWidth,
+        y2: rowBottom,
+        color: (await getPdfColors()).tableBorder,
+    });
+
+    builder.advanceCursor(rowHeight);
 }
 
 /** Measure the width of text with a given font and size. */

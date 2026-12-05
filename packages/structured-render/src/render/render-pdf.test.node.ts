@@ -10,7 +10,11 @@ import {pdf} from 'pdf-to-img';
 import {ViraColorVariant} from 'vira';
 import {renderToPdf, StructuredRenderSectionType, type StructuredRenderData} from '../index.js';
 import {exampleCard, exampleIcons} from '../structured-render-data/structured-render-data.mock.js';
-import {PdfDocumentBuilder} from './pdf/pdf-document-builder.js';
+import {
+    computeTableColumnWidths,
+    measureTextWidth,
+    PdfDocumentBuilder,
+} from './pdf/pdf-document-builder.js';
 import {getPdfTagColors} from './pdf/pdf-section-renderers.js';
 
 const monoRepoDirPath = resolve(import.meta.dirname, '..', '..', '..', '..');
@@ -204,6 +208,126 @@ describe(renderToPdf.name, () => {
         builder.newPage();
 
         assert.isApproximately(builder.getCursorY() - headerPageCursorY, 36, 0.001);
+    });
+
+    it('sizes columns proportionally to their full text when everything fits', async () => {
+        const builder = await PdfDocumentBuilder.create();
+        const columnWidths = computeTableColumnWidths({
+            columns: [
+                [
+                    {
+                        text: 'a',
+                        font: builder.fonts.regular,
+                    },
+                ],
+                [
+                    {
+                        text: 'a b c',
+                        font: builder.fonts.regular,
+                    },
+                ],
+            ],
+            availableWidth: 400,
+            cellPadding: 0,
+            fontSize: 10,
+        });
+
+        assert.isApproximately((columnWidths[0] ?? 0) + (columnWidths[1] ?? 0), 400, 0.001);
+        assert.isApproximately(
+            (columnWidths[0] ?? 0) / (columnWidths[1] ?? 0),
+            measureTextWidth('a', builder.fonts.regular, 10) /
+                measureTextWidth('a b c', builder.fonts.regular, 10),
+            0.001,
+        );
+    });
+
+    it('shrinks columns proportionally to their longest word when even those overflow', async () => {
+        const builder = await PdfDocumentBuilder.create();
+        const columnWidths = computeTableColumnWidths({
+            columns: [
+                [
+                    {
+                        text: 'aa a',
+                        font: builder.fonts.regular,
+                    },
+                ],
+                [
+                    {
+                        text: 'aaaa a',
+                        font: builder.fonts.regular,
+                    },
+                ],
+            ],
+            availableWidth: 3,
+            cellPadding: 0,
+            fontSize: 10,
+        });
+
+        assert.isApproximately(columnWidths[0] ?? 0, 1, 0.001);
+        assert.isApproximately(columnWidths[1] ?? 0, 2, 0.001);
+    });
+
+    it('keeps short unbreakable columns at least as wide as their word', async () => {
+        const builder = await PdfDocumentBuilder.create();
+        const fontSize = 10;
+        const cellPadding = 3;
+        const sentence =
+            'Mild cognitive impairment noted during the most recent assessment, with follow up recommended in three months.';
+        const columnTexts = [
+            [
+                'Condition',
+                sentence,
+            ],
+            [
+                'ICD10',
+                'R41.82',
+            ],
+            [
+                'Date',
+                '2026-11-29',
+            ],
+            [
+                'Severity',
+                sentence,
+            ],
+        ];
+
+        const columnWidths = computeTableColumnWidths({
+            columns: columnTexts.map(
+                ([
+                    header,
+                    cell,
+                ]) => {
+                    return [
+                        {
+                            text: header || '',
+                            font: builder.fonts.bold,
+                        },
+                        {
+                            text: cell || '',
+                            font: builder.fonts.regular,
+                        },
+                    ];
+                },
+            ),
+            availableWidth: builder.contentWidth,
+            cellPadding,
+            fontSize,
+        });
+
+        assert.isApproximately(
+            columnWidths.reduce((sum, width) => sum + width, 0),
+            builder.contentWidth,
+            0.001,
+        );
+        assert.isAtLeast(
+            columnWidths[1] ?? 0,
+            measureTextWidth('R41.82', builder.fonts.regular, fontSize) + cellPadding * 2,
+        );
+        assert.isAtLeast(
+            columnWidths[2] ?? 0,
+            measureTextWidth('2026-11-29', builder.fonts.regular, fontSize) + cellPadding * 2,
+        );
     });
 
     /**

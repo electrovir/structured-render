@@ -2,6 +2,8 @@ import {type Color, type PDFFont} from '@cantoo/pdf-lib';
 import {type Token, type Tokens, marked} from 'marked';
 import {
     type PdfDocumentBuilder,
+    computeTableColumnWidths,
+    drawTableRow,
     getPdfColors,
     measureTextWidth,
     pdfFontSizes,
@@ -484,102 +486,51 @@ async function renderMarkdownTable(
     builder: PdfDocumentBuilder,
 ): Promise<void> {
     const cellPadding = 2;
-    const rowHeight = builder.lineHeight(pdfFontSizes.body) + cellPadding * 2;
 
-    /** Compute column widths from headers and cell content. */
-    const naturalWidths = tableToken.header.map((headerCell, colIndex) => {
-        let maxWidth = measureTextWidth(headerCell.text, builder.fonts.bold, pdfFontSizes.body);
-
-        tableToken.rows.forEach((row) => {
-            const cell = row[colIndex];
-
-            if (cell) {
-                const cellWidth = measureTextWidth(
-                    cell.text,
-                    builder.fonts.regular,
-                    pdfFontSizes.body,
-                );
-                maxWidth = Math.max(maxWidth, cellWidth);
-            }
-        });
-
-        return maxWidth + cellPadding * 2;
+    const columnWidths = computeTableColumnWidths({
+        columns: tableToken.header.map((headerCell, colIndex) => {
+            return [
+                {
+                    text: headerCell.text,
+                    font: builder.fonts.bold,
+                },
+                ...tableToken.rows.map((row) => {
+                    return {
+                        text: row[colIndex]?.text || '',
+                        font: builder.fonts.regular,
+                    };
+                }),
+            ];
+        }),
+        availableWidth: builder.contentWidth,
+        cellPadding,
+        fontSize: pdfFontSizes.body,
     });
 
-    const totalNatural = naturalWidths.reduce((sum, width) => sum + width, 0);
-    const columnWidths =
-        totalNatural <= builder.contentWidth
-            ? naturalWidths.map((width) => (width / totalNatural) * builder.contentWidth)
-            : naturalWidths.map((width) => {
-                  return Math.max(30, (width / totalNatural) * builder.contentWidth);
-              });
+    const styleConfig = {
+        font: builder.fonts.regular,
+        size: pdfFontSizes.body,
+        color: (await getPdfColors()).black,
+    };
 
-    /** Draw header row. */
-    builder.ensureSpace(rowHeight);
-    const headerRowTop = builder.getCursorY();
-    const headerRowBottom = headerRowTop - rowHeight;
-
-    builder.drawRect({
-        x: builder.contentX,
-        y: headerRowBottom,
-        width: builder.contentWidth,
-        height: rowHeight,
-        fillColor: (await getPdfColors()).headerBackground,
+    await drawTableRow({
+        cells: tableToken.header.map((headerCell) => headerCell.text),
+        columnWidths,
+        builder,
+        cellPadding,
+        isHeader: true,
+        styleConfig,
     });
 
-    let cellX = builder.contentX;
-
-    for (const [
-        colIndex,
-        headerCell,
-    ] of tableToken.header.entries()) {
-        await builder.drawTextLine(headerCell.text, {
-            font: builder.fonts.bold,
-            size: pdfFontSizes.body,
-            x: cellX + cellPadding,
-            y: headerRowBottom + cellPadding,
-        });
-        cellX += columnWidths[colIndex] ?? 60;
-    }
-
-    await builder.drawLine({
-        x1: builder.contentX,
-        y1: headerRowBottom,
-        x2: builder.contentX + builder.contentWidth,
-        y2: headerRowBottom,
-        color: (await getPdfColors()).tableBorder,
-    });
-
-    builder.advanceCursor(rowHeight);
-
-    /** Draw data rows. */
     for (const row of tableToken.rows) {
-        builder.ensureSpace(rowHeight);
-        const dataRowBottom = builder.getCursorY() - rowHeight;
-        let dataCellX = builder.contentX;
-
-        for (const [
-            colIndex,
-            cell,
-        ] of row.entries()) {
-            await builder.drawTextLine(cell.text, {
-                font: builder.fonts.regular,
-                size: pdfFontSizes.body,
-                x: dataCellX + cellPadding,
-                y: dataRowBottom + cellPadding,
-            });
-            dataCellX += columnWidths[colIndex] ?? 60;
-        }
-
-        await builder.drawLine({
-            x1: builder.contentX,
-            y1: dataRowBottom,
-            x2: builder.contentX + builder.contentWidth,
-            y2: dataRowBottom,
-            color: (await getPdfColors()).tableBorder,
+        await drawTableRow({
+            cells: row.map((cell) => cell.text),
+            columnWidths,
+            builder,
+            cellPadding,
+            isHeader: false,
+            styleConfig,
         });
-
-        builder.advanceCursor(rowHeight);
     }
 }
 
