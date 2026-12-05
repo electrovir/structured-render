@@ -36,6 +36,7 @@ import {
     measureTextWidth,
     pdfFontSizes,
     sectionGap,
+    wrapText,
     type PdfDocumentBuilder,
     type TableStyleConfig,
 } from './pdf-document-builder.js';
@@ -308,9 +309,19 @@ const pdfSectionRenderers: Record<StructuredRenderSection['type'], PdfSectionRen
 
         const fontSize = rawSection.useBigTag ? pdfFontSizes.body : pdfFontSizes.small;
         const padding = 4;
-        const textWidth = measureTextWidth(text, builder.fonts.regular, fontSize);
-        const tagWidth = textWidth + padding * 2;
-        const tagHeight = builder.lineHeight(fontSize) + padding;
+        const lineHeight = builder.lineHeight(fontSize);
+        const lines = wrapText({
+            text,
+            font: builder.fonts.regular,
+            fontSize,
+            maxWidth: builder.contentWidth - padding * 2,
+        });
+        const tagWidth =
+            lines.reduce((widest, line) => {
+                return Math.max(widest, measureTextWidth(line, builder.fonts.regular, fontSize));
+            }, 0) +
+            padding * 2;
+        const tagHeight = lines.length * lineHeight + padding;
         const tagColors = await getPdfTagColors(rawSection.color);
 
         builder.ensureSpace(tagHeight);
@@ -323,13 +334,22 @@ const pdfSectionRenderers: Record<StructuredRenderSection['type'], PdfSectionRen
             fillColor: tagColors.backgroundColor,
         });
 
-        await builder.drawTextLine(text, {
-            font: builder.fonts.regular,
-            size: fontSize,
-            color: tagColors.foregroundColor,
-            x: builder.contentX + padding,
-            y: builder.getCursorY() - tagHeight + padding / 2,
-        });
+        for (const [
+            lineIndex,
+            line,
+        ] of lines.entries()) {
+            await builder.drawTextLine(line, {
+                font: builder.fonts.regular,
+                size: fontSize,
+                color: tagColors.foregroundColor,
+                x: builder.contentX + padding,
+                y:
+                    builder.getCursorY() -
+                    tagHeight +
+                    padding / 2 +
+                    (lines.length - 1 - lineIndex) * lineHeight,
+            });
+        }
 
         builder.advanceCursor(tagHeight + 2);
     },

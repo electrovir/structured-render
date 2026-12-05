@@ -1,7 +1,7 @@
 import {assert} from '@augment-vir/assert';
-import {createArray} from '@augment-vir/common';
+import {createArray, removeDuplicates} from '@augment-vir/common';
 import {describe, extractTestNameAsDir, it} from '@augment-vir/test';
-import {ColorTypes, PDFDocument, StandardFonts} from '@cantoo/pdf-lib';
+import {ColorTypes, PDFDict, PDFDocument, PDFName, rgb, StandardFonts} from '@cantoo/pdf-lib';
 import {compareImages} from '@virmator/test/dist/web-screenshot-plugin/compare-images.js';
 import {existsSync} from 'node:fs';
 import {cp, mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -12,15 +12,30 @@ import {renderToPdf, StructuredRenderSectionType, type StructuredRenderData} fro
 import {exampleCard, exampleIcons} from '../structured-render-data/structured-render-data.mock.js';
 import {
     computeTableColumnWidths,
+    drawTableRow,
     measureTextWidth,
     PdfDocumentBuilder,
+    splitWordToFit,
+    wrapText,
 } from './pdf/pdf-document-builder.js';
-import {getPdfTagColors} from './pdf/pdf-section-renderers.js';
+import {getPdfTagColors, renderSectionToPdf} from './pdf/pdf-section-renderers.js';
+import {defaultRenderOptions} from './render-types.js';
 
 const monoRepoDirPath = resolve(import.meta.dirname, '..', '..', '..', '..');
 const notCommittedDirPath = join(monoRepoDirPath, '.not-committed');
 const testOutputDirPath = join(notCommittedDirPath, 'tests');
 const testComparisonDirPath = join(monoRepoDirPath, 'test-files');
+
+function getPageFontRefs(builder: PdfDocumentBuilder) {
+    return (
+        builder
+            .getPage()
+            .node.Resources()
+            ?.lookup(PDFName.of('Font'), PDFDict)
+            .values()
+            .map(String) ?? []
+    );
+}
 
 async function renderPdfToFirstPagePng(pdfBytes: Uint8Array): Promise<Buffer> {
     const document = await pdf(Buffer.from(pdfBytes), {
@@ -231,26 +246,131 @@ describe(renderToPdf.name, () => {
         );
     });
 
-    it('renders text mixing WinAnsi, Symbol, and unsupported characters', async () => {
-        const pdfBytes = await renderToPdf(
-            [
-                {
-                    sections: [
-                        {
-                            type: StructuredRenderSectionType.text,
-                            text: 'a→b \u{1F600} ≥ c',
-                        },
-                    ],
-                },
-            ],
-            'mixed-fonts.pdf',
-            {
-                icons: {},
-            },
-        );
-        const pdfDoc = await PDFDocument.load(pdfBytes);
+    it('draws characters outside WinAnsi with the Symbol font', async () => {
+        const builder = await PdfDocumentBuilder.create();
 
-        assert.isLengthExactly(pdfDoc.getPages(), 1);
+        await builder.drawTextLine('a→b', {
+            font: builder.fonts.regular,
+            size: 10,
+        });
+
+        assert.isLengthExactly(removeDuplicates(getPageFontRefs(builder)), 2);
+    });
+
+    it('stops drawing a line at the page edge', async () => {
+        const builder = await PdfDocumentBuilder.create();
+        const text = 'a→'.repeat(2000);
+
+        await builder.drawTextLine(text, {
+            font: builder.fonts.regular,
+            size: 10,
+        });
+
+        /** Every character starts a new font run, so drawing them all would add one entry each. */
+        assert.isBelow(getPageFontRefs(builder).length, text.length / 10);
+    });
+
+    it('splits a word wider than the max width into pieces that fit', async () => {
+        const builder = await PdfDocumentBuilder.create();
+        const word = 'a'.repeat(200);
+        const pieces = splitWordToFit({
+            word,
+            font: builder.fonts.regular,
+            fontSize: 10,
+            maxWidth: 100,
+        });
+
+        assert.isLengthAtLeast(pieces, 2);
+        assert.strictEquals(pieces.join(''), word);
+        pieces.forEach((piece) => {
+            assert.isAtMost(measureTextWidth(piece, builder.fonts.regular, 10), 100);
+        });
+        assert.deepEquals(
+            splitWordToFit({
+                word: 'short',
+                font: builder.fonts.regular,
+                fontSize: 10,
+                maxWidth: 100,
+            }),
+            [
+                'short',
+            ],
+        );
+    });
+
+    it('wraps whole words and breaks words wider than the max width', async () => {
+        const builder = await PdfDocumentBuilder.create();
+        const lines = wrapText({
+            text: `one two ${'a'.repeat(200)}`,
+            font: builder.fonts.regular,
+            fontSize: 10,
+            maxWidth: 100,
+        });
+
+        assert.strictEquals(lines[0], 'one two');
+        assert.isLengthAtLeast(lines, 3);
+        lines.forEach((line) => {
+            assert.isAtMost(measureTextWidth(line, builder.fonts.regular, 10), 100);
+        });
+    });
+
+    it('grows a table row to fit its tallest wrapped cell', async () => {
+        const builder = await PdfDocumentBuilder.create();
+        const cellPadding = 3;
+        const fontSize = 10;
+
+        async function measureRowHeight(cells: ReadonlyArray<string>) {
+            const cursorY = builder.getCursorY();
+            await drawTableRow({
+                cells,
+                columnWidths: [
+                    100,
+                    100,
+                ],
+                builder,
+                cellPadding,
+                isHeader: false,
+                styleConfig: {
+                    font: builder.fonts.regular,
+                    size: fontSize,
+                    color: rgb(0, 0, 0),
+                },
+            });
+            return cursorY - builder.getCursorY();
+        }
+
+        assert.isAbove(
+            await measureRowHeight([
+                'a',
+                'many short words that need several lines in this column',
+            ]),
+            await measureRowHeight([
+                'a',
+                'b',
+            ]),
+        );
+    });
+
+    it('wraps a tag wider than the content width', async () => {
+        const builder = await PdfDocumentBuilder.create();
+
+        async function measureTagHeight(text: string) {
+            const cursorY = builder.getCursorY();
+            await renderSectionToPdf(
+                {
+                    type: StructuredRenderSectionType.tag,
+                    text,
+                },
+                builder,
+                defaultRenderOptions,
+            );
+            return cursorY - builder.getCursorY();
+        }
+
+        assert.isAbove(
+            await measureTagHeight(createArray(100, () => 'word').join(' ')),
+            await measureTagHeight('word'),
+        );
     });
 
     it('sizes columns proportionally to their full text when everything fits', async () => {

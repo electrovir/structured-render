@@ -8,6 +8,7 @@ import {
     measureTextWidth,
     pdfFontSizes,
     sectionGap,
+    splitWordToFit,
 } from './pdf-document-builder.js';
 
 /** Render a markdown string to PDF draw calls using marked's lexer. */
@@ -387,10 +388,17 @@ async function renderTextSegments({
 
         words.forEach((word) => {
             if (word) {
-                formattedWords.push({
-                    text: word,
+                splitWordToFit({
+                    word,
                     font: segment.font,
-                    color: segment.color,
+                    fontSize,
+                    maxWidth,
+                }).forEach((piece) => {
+                    formattedWords.push({
+                        text: piece,
+                        font: segment.font,
+                        color: segment.color,
+                    });
                 });
             }
         });

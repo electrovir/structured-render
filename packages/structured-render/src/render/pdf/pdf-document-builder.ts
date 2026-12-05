@@ -435,7 +435,7 @@ export function computeTableColumnWidths({
     availableWidth: number;
     cellPadding: number;
     fontSize: number;
-}>): number[] {
+}>) {
     const measuredColumns = columns.map((cells) => {
         return cells.reduce(
             (widths, cell) => {
@@ -486,30 +486,34 @@ export function computeTableColumnWidths({
 }
 
 /** Split a word into pieces that each fit within maxWidth, breaking between characters. */
-function splitWordToFit({
+export function splitWordToFit({
     word,
     font,
     fontSize,
     maxWidth,
-}: Readonly<{word: string; font: PDFFont; fontSize: number; maxWidth: number}>): string[] {
+}: Readonly<{word: string; font: PDFFont; fontSize: number; maxWidth: number}>) {
     if (measureTextWidth(word, font, fontSize) <= maxWidth) {
         return [word];
     }
 
-    return Array.from(word).reduce<string[]>((pieces, char) => {
-        const lastPiece = pieces.at(-1);
+    /** Built in place because copying the pieces per character is quadratic for long words. */
+    const pieces: string[] = [];
 
-        return lastPiece != undefined &&
+    Array.from(word).forEach((char) => {
+        const lastIndex = pieces.length - 1;
+        const lastPiece = pieces[lastIndex];
+
+        if (
+            lastPiece != undefined &&
             measureTextWidth(lastPiece + char, font, fontSize) <= maxWidth
-            ? [
-                  ...pieces.slice(0, -1),
-                  lastPiece + char,
-              ]
-            : [
-                  ...pieces,
-                  char,
-              ];
-    }, []);
+        ) {
+            pieces[lastIndex] = lastPiece + char;
+        } else {
+            pieces.push(char);
+        }
+    });
+
+    return pieces;
 }
 
 /** Wrap text into lines that fit within maxWidth. A word wider than maxWidth is broken across lines. */
@@ -584,7 +588,7 @@ export async function drawTableRow({
     isHeader: boolean;
     boldFirstCell?: boolean | undefined;
     styleConfig: Readonly<TableStyleConfig>;
-}>): Promise<void> {
+}>) {
     const fontSize = styleConfig.size;
     const lineH = builder.lineHeight(fontSize);
 
@@ -665,6 +669,10 @@ export function measureTextWidth(text: string, font: PDFFont, fontSize: number):
     );
 }
 
+/**
+ * Keyed by document, rather than stored on {@link PdfDocumentBuilder}, so functions that only
+ * receive a `PDFFont` (like {@link measureTextWidth}) can find it through `font.doc`.
+ */
 const symbolFonts = new WeakMap<PDFDocument, PDFFont>();
 
 /**
@@ -719,7 +727,7 @@ function splitIntoFontRuns(text: string, font: PDFFont) {
  */
 const fontCharacterSets = new WeakMap<PDFFont, Set<number>>();
 
-function canEncode(font: PDFFont, char: string): boolean {
+function canEncode(font: PDFFont, char: string) {
     const existing = fontCharacterSets.get(font);
     const characterSet = existing ?? new Set(font.getCharacterSet());
     if (!existing) {
