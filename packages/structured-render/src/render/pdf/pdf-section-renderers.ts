@@ -3,6 +3,7 @@ import {createArray, ensureArray, type MaybePromise} from '@augment-vir/common';
 import {type Color, type PDFFont} from '@cantoo/pdf-lib';
 import {ContrastLevelName, Color as CssColor} from '@electrovir/color';
 import {convertTemplateToString} from 'element-vir';
+import {type ColorInitValue} from 'theme-vir';
 import {
     ViraColorVariant,
     ViraThemeColorName,
@@ -111,14 +112,12 @@ async function convertCssColorToPdf(
     return rgb(cssRgbColor.r / 255, cssRgbColor.g / 255, cssRgbColor.b / 255);
 }
 
-function extractCssColorDefault(colorInit: unknown): string | undefined {
+function extractCssColorDefault(
+    colorInit: Readonly<ColorInitValue> | undefined,
+): string | undefined {
     if (check.isString(colorInit)) {
         return colorInit;
-    } else if (
-        check.isObject(colorInit) &&
-        'default' in colorInit &&
-        check.isString(colorInit.default)
-    ) {
+    } else if (colorInit != undefined && !check.isNumber(colorInit) && 'default' in colorInit) {
         return colorInit.default;
     } else {
         return undefined;

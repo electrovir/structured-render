@@ -24,15 +24,15 @@
         "test": "npm run build"
     },
     "dependencies": {
-        "@augment-vir/common": "^32.6.1",
+        "@augment-vir/common": "^32.8.0",
         "element-book": "^27.0.4",
         "element-vir": "^27.0.2",
         "structured-render": "^2.17.1",
-        "vira": "^33.10.1"
+        "vira": "^33.20.0"
     },
     "devDependencies": {
         "typescript": "^6.0.3",
-        "vite": "^8.3.5"
+        "vite": "^8.4.0"
     },
     "engines": {
         "node": ">=22"

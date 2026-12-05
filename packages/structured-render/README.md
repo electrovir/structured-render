@@ -201,7 +201,7 @@ const list = {
             },
             icon: {
                 type: StructuredRenderSectionType.icon,
-                iconKey: 'CircleAlert',
+                iconKey: 'CircleExclamationPoint',
                 strokeColor: 'orange',
             },
         },

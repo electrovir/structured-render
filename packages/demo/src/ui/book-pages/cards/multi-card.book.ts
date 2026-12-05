@@ -217,7 +217,7 @@ export const multiCardMock: StructuredRenderData<keyof typeof demoIcons> = [
                         },
                         icon: {
                             type: StructuredRenderSectionType.icon,
-                            iconKey: demoIcons.CircleAlert.name,
+                            iconKey: demoIcons.CircleExclamationPoint.name,
                             strokeColor: 'red',
                         },
                         sources: [
@@ -239,7 +239,7 @@ export const multiCardMock: StructuredRenderData<keyof typeof demoIcons> = [
                     {
                         icon: {
                             type: StructuredRenderSectionType.icon,
-                            iconKey: demoIcons.CircleAlert.name,
+                            iconKey: demoIcons.CircleExclamationPoint.name,
                             strokeColor: 'red',
                         },
                         content: {
@@ -298,7 +298,7 @@ export const multiCardMock: StructuredRenderData<keyof typeof demoIcons> = [
                         ],
                         icon: {
                             type: StructuredRenderSectionType.icon,
-                            iconKey: demoIcons.CircleAlert.name,
+                            iconKey: demoIcons.CircleExclamationPoint.name,
                             strokeColor: 'orange',
                         },
                         sources: [
@@ -322,7 +322,7 @@ export const multiCardMock: StructuredRenderData<keyof typeof demoIcons> = [
                         },
                         icon: {
                             type: StructuredRenderSectionType.icon,
-                            iconKey: demoIcons.CircleAlert.name,
+                            iconKey: demoIcons.CircleExclamationPoint.name,
                             strokeColor: 'orange',
                         },
                     },
@@ -1123,7 +1123,7 @@ export const multiCardMock: StructuredRenderData<keyof typeof demoIcons> = [
                                 },
                                 icon: {
                                     type: StructuredRenderSectionType.icon,
-                                    iconKey: demoIcons.CircleAlert.name,
+                                    iconKey: demoIcons.CircleExclamationPoint.name,
                                     strokeColor: 'orange',
                                 },
                             },

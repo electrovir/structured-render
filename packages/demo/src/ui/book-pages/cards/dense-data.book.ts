@@ -308,7 +308,7 @@ export const denseDataBookPage = defineBookPage({
                                                 },
                                                 icon: {
                                                     type: StructuredRenderSectionType.icon,
-                                                    iconKey: demoIcons.CircleAlert.name,
+                                                    iconKey: demoIcons.CircleExclamationPoint.name,
                                                     strokeColor: 'orange',
                                                 },
                                             },
@@ -330,7 +330,7 @@ export const denseDataBookPage = defineBookPage({
                                                 },
                                                 icon: {
                                                     type: StructuredRenderSectionType.icon,
-                                                    iconKey: demoIcons.CircleAlert.name,
+                                                    iconKey: demoIcons.CircleExclamationPoint.name,
                                                     strokeColor: 'orange',
                                                 },
                                             },
@@ -352,7 +352,7 @@ export const denseDataBookPage = defineBookPage({
                                                 },
                                                 icon: {
                                                     type: StructuredRenderSectionType.icon,
-                                                    iconKey: demoIcons.CircleAlert.name,
+                                                    iconKey: demoIcons.CircleExclamationPoint.name,
                                                     strokeColor: 'red',
                                                 },
                                             },
@@ -581,7 +581,7 @@ export const denseDataBookPage = defineBookPage({
                                                 },
                                                 icon: {
                                                     type: StructuredRenderSectionType.icon,
-                                                    iconKey: demoIcons.CircleAlert.name,
+                                                    iconKey: demoIcons.CircleExclamationPoint.name,
                                                     strokeColor: 'red',
                                                 },
                                             },
@@ -592,7 +592,7 @@ export const denseDataBookPage = defineBookPage({
                                                 },
                                                 icon: {
                                                     type: StructuredRenderSectionType.icon,
-                                                    iconKey: demoIcons.CircleAlert.name,
+                                                    iconKey: demoIcons.CircleExclamationPoint.name,
                                                     strokeColor: 'orange',
                                                 },
                                             },
@@ -609,7 +609,7 @@ export const denseDataBookPage = defineBookPage({
                                                 },
                                                 icon: {
                                                     type: StructuredRenderSectionType.icon,
-                                                    iconKey: demoIcons.CircleAlert.name,
+                                                    iconKey: demoIcons.CircleExclamationPoint.name,
                                                     strokeColor: 'orange',
                                                 },
                                             },

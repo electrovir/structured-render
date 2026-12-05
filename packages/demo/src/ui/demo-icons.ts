@@ -1,8 +1,8 @@
 import {mapIconsByName} from 'structured-render';
-import {LucideCircleAlertIcon, LucideCircleCheckIcon, LucideStarIcon} from 'vira';
+import {LucideCircleCheckIcon, LucideCircleExclamationPointIcon, LucideStarIcon} from 'vira';
 
 export const demoIcons = mapIconsByName({
-    LucideCircleAlertIcon,
+    LucideCircleExclamationPointIcon,
     LucideCircleCheckIcon,
     LucideStarIcon,
 });

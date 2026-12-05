@@ -11,10 +11,10 @@ import {type RenderOptions} from './render-types.js';
  * @example
  *
  * ```ts
- * import {LucideCircleAlertIcon, LucideStarIcon} from 'vira';
+ * import {LucideCircleExclamationPointIcon, LucideStarIcon} from 'vira';
  *
- * const icons = mapIconsByName({LucideCircleAlertIcon, LucideStarIcon});
- * // {CircleAlert: LucideCircleAlertIcon, Star: LucideStarIcon}
+ * const icons = mapIconsByName({LucideCircleExclamationPointIcon, LucideStarIcon});
+ * // {CircleExclamationPoint: LucideCircleExclamationPointIcon, Star: LucideStarIcon}
  * ```
  */
 export function mapIconsByName<const Icons extends Readonly<Record<string, ViraIconSvg>>>(

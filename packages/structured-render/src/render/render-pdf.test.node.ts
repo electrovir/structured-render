@@ -85,15 +85,15 @@ describe(renderToPdf.name, () => {
             {
                 backgroundColor: {
                     type: ColorTypes.RGB,
-                    red: 253 / 255,
-                    green: 216 / 255,
-                    blue: 155 / 255,
+                    red: 1,
+                    green: 241 / 255,
+                    blue: 194 / 255,
                 },
                 foregroundColor: {
                     type: ColorTypes.RGB,
-                    red: 91 / 255,
-                    green: 51 / 255,
-                    blue: 1 / 255,
+                    red: 104 / 255,
+                    green: 45 / 255,
+                    blue: 3 / 255,
                 },
             },
         );
