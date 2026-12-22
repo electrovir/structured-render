@@ -32,7 +32,12 @@ export async function renderToPdfBytes(
     const finalOptions = mergeDefinedProperties(defaultRenderOptions, options);
     const builder = await PdfDocumentBuilder.create({
         pageHeader: options.pageHeader,
+        loadEmojiPng: options.loadEmojiPng,
     });
+    await builder.loadEmojis([
+        finalOptions.sourceString,
+        data,
+    ]);
 
     if (fileName) {
         builder.pdfDoc.setTitle(fileName);
@@ -92,7 +97,7 @@ async function renderCard(
 ): Promise<void> {
     if (card.cardTitle) {
         const lineH = builder.lineHeight(pdfFontSizes.h2);
-        builder.ensureSpace(lineH + sectionGap);
+        await builder.ensureSpace(lineH + sectionGap);
 
         await builder.drawWrappedText(card.cardTitle, {
             font: builder.fonts.bold,
@@ -149,7 +154,7 @@ async function renderSection({
     /** Render section title. */
     if ('sectionTitle' in section && section.sectionTitle && !isFirstCardSection) {
         const lineH = builder.lineHeight(pdfFontSizes.h3);
-        builder.ensureSpace(lineH + sectionGap / 2);
+        await builder.ensureSpace(lineH + sectionGap / 2);
         builder.advanceCursor(sectionGap / 2);
 
         await builder.drawWrappedText(section.sectionTitle, {

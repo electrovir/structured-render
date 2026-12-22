@@ -1,4 +1,4 @@
-import {type MaybeArray, type PartialWithUndefined} from '@augment-vir/common';
+import {type MaybeArray, type MaybePromise, type PartialWithUndefined} from '@augment-vir/common';
 import {type CSSResult} from 'element-vir';
 import {LoaderAnimated24Icon, LucideEyeIcon, LucideFileSearchIcon, type ViraIconSvg} from 'vira';
 import {type StructuredRenderCard} from '../structured-render-data/structured-render-card.js';
@@ -82,6 +82,17 @@ export const defaultRenderOptions: Readonly<RenderOptions> = {
 export type RenderPdfOptions<IconKey extends string = string> = RenderOptions<IconKey> & {
     /** An optional consumer-defined header rendered on every PDF page. */
     pageHeader?: PdfPageHeader | undefined;
+    /**
+     * Provides the image for each emoji in the PDF, so that emojis print in color. Receives one
+     * whole emoji exactly as written in the text (including any skin tone, ZWJ, or variation
+     * selector parts) and returns PNG bytes, or `undefined` if there is no image for it. Called at
+     * most once per distinct emoji, with a limited number of calls running at the same time. A
+     * thrown error fails the whole render.
+     *
+     * Emojis without an image print as `?`, or as their plain character if the PDF fonts have it
+     * (like `©️`).
+     */
+    loadEmojiPng?: ((emoji: string) => MaybePromise<Uint8Array | undefined>) | undefined;
 };
 
 /**

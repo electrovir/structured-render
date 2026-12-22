@@ -49,7 +49,8 @@ export type PdfPageHeaderRenderContext = Readonly<{
 }>;
 
 /**
- * Draws a header selected for a single PDF page.
+ * Draws a header selected for a single PDF page. When `loadEmojiPng` is set, this first runs on a
+ * throwaway page to find out which emojis to load, so it runs twice per page and should only draw.
  *
  * @category Internal
  */
@@ -72,7 +73,11 @@ export type PdfPageHeaderCallback = (
  */
 export type PdfPageHeader = Readonly<{
     height: number;
-    /** Prepares resources once before Structured Render creates the first PDF page. */
+    /**
+     * Prepares resources once before Structured Render creates the first PDF page. Header emojis
+     * aren't loaded yet at this point, so measure text that may contain them in the page drawer
+     * instead.
+     */
     create(
         this: void,
         context: Readonly<PdfPageHeaderCreateContext>,

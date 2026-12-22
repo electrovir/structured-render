@@ -1,10 +1,15 @@
-import {check} from '@augment-vir/assert';
+import {assertWrap, check} from '@augment-vir/assert';
+import {getObjectTypedValues, mapObjectValues, omitObjectKeys} from '@augment-vir/common';
 import {type Color, type PDFDocument, type PDFFont, type PDFPage} from '@cantoo/pdf-lib';
+import {type PdfPageHeaderCallback, type PdfPageHeaderFonts} from '../pdf-page-header.js';
+import {type RenderPdfOptions} from '../render-types.js';
 import {
-    type PdfPageHeader,
-    type PdfPageHeaderCallback,
-    type PdfPageHeaderFonts,
-} from '../pdf-page-header.js';
+    createPdfEmojiFonts,
+    hasEmojiStyle,
+    isEmoji,
+    splitIntoCharacters,
+    type PdfEmojiFonts,
+} from './pdf-emoji.js';
 
 /** Millimeters to PDF points conversion factor. */
 const mmToPoints = 2.835;
@@ -114,19 +119,23 @@ export class PdfDocumentBuilder {
         this.pageHeaderHeight = pageHeaderHeight;
         this.getPageHeaderRenderer = getPageHeaderRenderer;
         this.currentPageHeaderHeight = 0;
-        this.currentPage = this.createNewPage();
+        this.currentPage = this.addPage();
         this.cursorY = this.getContentStartY();
     }
 
     public static async create({
         pageHeader,
-    }: Readonly<{
-        pageHeader?: PdfPageHeader | undefined;
-    }> = {}): Promise<PdfDocumentBuilder> {
+        loadEmojiPng,
+    }: Readonly<
+        Pick<RenderPdfOptions, 'pageHeader' | 'loadEmojiPng'>
+    > = {}): Promise<PdfDocumentBuilder> {
         const {PDFDocument, StandardFonts} = await import('@cantoo/pdf-lib');
 
         const pdfDoc = await PDFDocument.create();
-        symbolFonts.set(pdfDoc, pdfDoc.embedStandardFont(StandardFonts.Symbol));
+        fallbackFonts.set(pdfDoc, {
+            symbol: pdfDoc.embedStandardFont(StandardFonts.Symbol),
+            emoji: loadEmojiPng && createPdfEmojiFonts(pdfDoc, loadEmojiPng),
+        });
 
         const [
             regular,
@@ -153,15 +162,33 @@ export class PdfDocumentBuilder {
             monoBold,
         };
 
-        return new PdfDocumentBuilder(pdfDoc, fonts, {
+        const builder = new PdfDocumentBuilder(pdfDoc, fonts, {
             pageHeaderHeight: pageHeader?.height ?? 0,
             getPageHeaderRenderer: pageHeader
                 ? await pageHeader.create({
                       pdfDocument: pdfDoc,
-                      fonts,
+                      fonts: mapObjectValues(fonts, (fontName, font) => {
+                          return measureWithFallbackFonts(font);
+                      }),
                   })
                 : undefined,
         });
+        await builder.startPage();
+        return builder;
+    }
+
+    /**
+     * Loads the images for every emoji in the given content's strings, no matter how deeply they're
+     * nested. Text is measured and drawn without waiting, so an emoji that wasn't loaded first is
+     * drawn as `?`.
+     */
+    public async loadEmojis(content: unknown): Promise<void> {
+        const emojiFonts = fallbackFonts.get(this.pdfDoc)?.emoji;
+
+        if (emojiFonts) {
+            collectStrings(content).forEach((text) => splitIntoFontRuns(text, this.fonts.regular));
+            await emojiFonts.loadQueued();
+        }
     }
 
     public getCursorY(): number {
@@ -178,16 +205,16 @@ export class PdfDocumentBuilder {
     }
 
     /** Ensure there is enough vertical space on the current page. Creates a new page if not. */
-    public ensureSpace(neededHeight: number): void {
+    public async ensureSpace(neededHeight: number): Promise<void> {
         if (this.cursorY - neededHeight < defaultMargins.bottom) {
-            this.newPage();
+            await this.newPage();
         }
     }
 
     /** Create a new page and reset the cursor. */
-    public newPage(): void {
-        this.currentPage = this.createNewPage();
-        this.cursorY = this.getContentStartY();
+    public async newPage(): Promise<void> {
+        this.currentPage = this.addPage();
+        await this.startPage();
     }
 
     /** Move the cursor down by the given amount. */
@@ -274,13 +301,13 @@ export class PdfDocumentBuilder {
          * page, start a new page to avoid splitting it across the page break.
          */
         if (fullHeight <= maxContentHeight) {
-            this.ensureSpace(fullHeight);
+            await this.ensureSpace(fullHeight);
         }
 
         let totalHeight = 0;
 
         for (const line of lines) {
-            this.ensureSpace(lineH);
+            await this.ensureSpace(lineH);
             await this.drawTextLine(line, {
                 font,
                 size,
@@ -388,20 +415,28 @@ export class PdfDocumentBuilder {
         return await this.pdfDoc.save();
     }
 
-    protected createNewPage(): PDFPage {
-        const page = this.pdfDoc.addPage([
+    protected addPage(): PDFPage {
+        return this.pdfDoc.addPage([
             a4.width,
             a4.height,
         ]);
+    }
+
+    /** Draw the current page's header, if it has one, and move the cursor below it. */
+    protected async startPage(): Promise<void> {
         const pageNumber = this.pdfDoc.getPageCount();
         const renderPageHeader = this.getPageHeaderRenderer?.({
             pageNumber,
         });
 
         this.currentPageHeaderHeight = renderPageHeader ? this.pageHeaderHeight : 0;
+        this.cursorY = this.getContentStartY();
 
-        renderPageHeader?.({
-            page,
+        if (!renderPageHeader) {
+            return;
+        }
+
+        const context = {
             pageNumber,
             headerBounds: {
                 x: this.contentX,
@@ -409,9 +444,32 @@ export class PdfDocumentBuilder {
                 width: this.contentWidth,
                 height: this.currentPageHeaderHeight,
             },
-        });
+        };
+        const emojiFonts = fallbackFonts.get(this.pdfDoc)?.emoji;
 
-        return page;
+        if (emojiFonts) {
+            const {PDFDocument} = await import('@cantoo/pdf-lib');
+            const throwawayDoc = await PDFDocument.create();
+            fallbackFonts.set(throwawayDoc, assertWrap.isDefined(fallbackFonts.get(this.pdfDoc)));
+            renderPageHeader({
+                ...context,
+                page: await addFallbackFontsToPage(
+                    throwawayDoc.addPage([
+                        a4.width,
+                        a4.height,
+                    ]),
+                    this.fonts.regular,
+                ),
+            });
+            await emojiFonts.loadQueued();
+        }
+
+        const originalDrawText = this.currentPage.drawText.bind(this.currentPage);
+        renderPageHeader({
+            ...context,
+            page: await addFallbackFontsToPage(this.currentPage, this.fonts.regular),
+        });
+        this.currentPage.drawText = originalDrawText;
     }
 
     protected getContentStartY(): number {
@@ -485,7 +543,10 @@ export function computeTableColumnWidths({
     });
 }
 
-/** Split a word into pieces that each fit within maxWidth, breaking between characters. */
+/**
+ * Split a word into pieces that each fit within maxWidth, breaking between characters but never
+ * inside an emoji.
+ */
 export function splitWordToFit({
     word,
     font,
@@ -499,13 +560,15 @@ export function splitWordToFit({
     /** Built in place because copying the pieces per character is quadratic for long words. */
     const pieces: string[] = [];
 
-    Array.from(word).forEach((char) => {
+    splitIntoCharacters(word).forEach((char) => {
         const lastIndex = pieces.length - 1;
         const lastPiece = pieces[lastIndex];
 
         if (
             lastPiece != undefined &&
-            measureTextWidth(lastPiece + char, font, fontSize) <= maxWidth
+            /** Measuring a piece per zero-width character is quadratic for long runs of them. */
+            (!measureTextWidth(char, font, fontSize) ||
+                measureTextWidth(lastPiece + char, font, fontSize) <= maxWidth)
         ) {
             pieces[lastIndex] = lastPiece + char;
         } else {
@@ -609,7 +672,7 @@ export async function drawTableRow({
     const maxLineCount = Math.max(1, ...cellWrappedLines.map((lines) => lines.length));
     const rowHeight = maxLineCount * lineH + cellPadding * 2;
 
-    builder.ensureSpace(rowHeight);
+    await builder.ensureSpace(rowHeight);
 
     const rowTop = builder.getCursorY();
     const rowBottom = rowTop - rowHeight;
@@ -671,34 +734,23 @@ export function measureTextWidth(text: string, font: PDFFont, fontSize: number):
 
 /**
  * Keyed by document, rather than stored on {@link PdfDocumentBuilder}, so functions that only
- * receive a `PDFFont` (like {@link measureTextWidth}) can find it through `font.doc`.
+ * receive a `PDFFont` (like {@link measureTextWidth}) can find them through `font.doc`.
  */
-const symbolFonts = new WeakMap<PDFDocument, PDFFont>();
+const fallbackFonts = new WeakMap<
+    PDFDocument,
+    {
+        symbol: PDFFont;
+        emoji: PdfEmojiFonts | undefined;
+    }
+>();
 
 /**
  * Pdf-lib standard fonts only encode WinAnsi (Latin-1) characters, so characters `font` can't
- * encode are drawn in the standard Symbol font (which covers arrows, Greek, and math symbols)
- * instead. Characters neither font can encode become `?`.
+ * encode are drawn in the standard Symbol font (which covers arrows, Greek, and math symbols) or
+ * the emoji font instead. Characters none of them can draw become `?`.
  */
 function splitIntoFontRuns(text: string, font: PDFFont) {
-    const symbolFont = symbolFonts.get(font.doc);
-    /** Split by code point because font character sets are code points. */
-    const charRuns = Array.from(text).map((char) => {
-        return canEncode(font, char)
-            ? {
-                  text: char,
-                  font,
-              }
-            : symbolFont && canEncode(symbolFont, char)
-              ? {
-                    text: char,
-                    font: symbolFont,
-                }
-              : {
-                    text: '?',
-                    font,
-                };
-    });
+    const charRuns = splitIntoCharacters(text).flatMap((char) => mapCharacterToFonts(char, font));
     const runStarts = charRuns.flatMap((charRun, index) => {
         return charRuns[index - 1]?.font === charRun.font
             ? []
@@ -719,6 +771,143 @@ function splitIntoFontRuns(text: string, font: PDFFont) {
             font: runStart.font,
         };
     });
+}
+
+/** Return type is explicit because this is recursive. */
+function collectStrings(value: unknown): string[] {
+    if (check.isString(value)) {
+        return [value];
+    } else if (check.isPrimitive(value)) {
+        return [];
+    } else {
+        return getObjectTypedValues(value).flatMap(collectStrings);
+    }
+}
+
+function mapCharacterToFonts(character: string, font: PDFFont) {
+    /** Not required for correctness: this only skips the slower emoji checks for ordinary text. */
+    if (character.length === 1 && canEncode(font, character)) {
+        return [
+            {
+                text: character,
+                font,
+            },
+        ];
+    }
+
+    const fallbacks = fallbackFonts.get(font.doc);
+    /** No font has glyphs for variation selectors: they only pick between plain text and emoji. */
+    const textRuns = Array.from(character.replace(/[\uFE0E\uFE0F]/g, '')).map((char) => {
+        return {
+            text: char,
+            font: canEncode(font, char)
+                ? font
+                : fallbacks && canEncode(fallbacks.symbol, char)
+                  ? fallbacks.symbol
+                  : undefined,
+        };
+    });
+    const encodableRuns = textRuns.filter((run): run is {text: string; font: PDFFont} => {
+        return !!run.font;
+    });
+    const isPlainText = encodableRuns.length === textRuns.length;
+
+    if (isPlainText && !hasEmojiStyle(character)) {
+        return encodableRuns;
+    }
+
+    const emojiFont = isEmoji(character) ? fallbacks?.emoji?.getFont(character) : undefined;
+
+    if (emojiFont) {
+        return [
+            {
+                text: character,
+                font: emojiFont,
+            },
+        ];
+    }
+
+    return isPlainText
+        ? encodableRuns
+        : [
+              {
+                  text: '?',
+                  font,
+              },
+          ];
+}
+
+/** Creates a copy of a font whose measurements include characters drawn in fallback fonts. */
+function measureWithFallbackFonts(font: PDFFont): PDFFont {
+    return Object.assign(Object.create(font), {
+        widthOfTextAtSize(text: string, size: number) {
+            return measureTextWidth(text, font, size);
+        },
+    } satisfies Partial<PDFFont>);
+}
+
+/**
+ * Makes `page.drawText` use fallback fonts. Page headers draw straight on the pdf-lib page, which
+ * can only draw each text in a single font.
+ */
+async function addFallbackFontsToPage(page: PDFPage, defaultFont: PDFFont) {
+    const {breakTextIntoLines, cleanText, lineSplit, toRadians} = await import('@cantoo/pdf-lib');
+    const drawText = page.drawText.bind(page);
+
+    page.drawText = (text, options = {}) => {
+        /** Not `page.getFont()`, which would embed one more copy of Helvetica in the document. */
+        const font = options.font ?? page['font'] ?? defaultFont;
+        const size = options.size || page['fontSize'];
+        const spacing = options.characterSpacing ?? 0;
+
+        function measureRuns(runs: ReadonlyArray<Readonly<{text: string; font: PDFFont}>>) {
+            return runs.reduce((width, run) => {
+                return (
+                    width +
+                    run.font.widthOfTextAtSize(run.text, size) +
+                    spacing * run.font.glyphCountOfText(run.text)
+                );
+            }, 0);
+        }
+
+        const lines =
+            options.maxWidth == undefined
+                ? lineSplit(cleanText(text))
+                : breakTextIntoLines(
+                      text,
+                      options.wordBreaks || page.doc.defaultWordBreaks,
+                      options.maxWidth,
+                      (word) => measureRuns(splitIntoFontRuns(word, font)),
+                  );
+        /** The same text matrix that pdf-lib's `drawText` creates from these options. */
+        const rotation = options.rotate ? toRadians(options.rotate) : 0;
+        const xSkew = options.xSkew ? toRadians(options.xSkew) : 0;
+        const ySkew = options.ySkew ? toRadians(options.ySkew) : 0;
+
+        lines.forEach((line, lineIndex) => {
+            const offsetY = -lineIndex * (options.lineHeight ?? page['lineHeight']);
+
+            let offsetX = 0;
+
+            splitIntoFontRuns(line, font).forEach((run) => {
+                drawText(run.text, {
+                    ...omitObjectKeys(options, ['maxWidth']),
+                    font: run.font,
+                    x:
+                        (options.x ?? page.getX()) +
+                        offsetX * Math.cos(rotation) +
+                        offsetY * (Math.tan(ySkew) - Math.sin(rotation)),
+                    y:
+                        (options.y ?? page.getY()) +
+                        offsetX * (Math.sin(rotation) + Math.tan(xSkew)) +
+                        offsetY * Math.cos(rotation),
+                });
+                offsetX += measureRuns([run]);
+            });
+        });
+    };
+
+    return page;
 }
 
 /**

@@ -239,7 +239,7 @@ const pdfSectionRenderers: Record<StructuredRenderSection['type'], PdfSectionRen
             return;
         }
 
-        const iconWidth = drawIcon(rawSection.icon, builder, options);
+        const iconWidth = await drawIcon(rawSection.icon, builder, options);
 
         await builder.drawWrappedText(text, {
             font: builder.fonts.bold,
@@ -284,7 +284,7 @@ const pdfSectionRenderers: Record<StructuredRenderSection['type'], PdfSectionRen
             return;
         }
 
-        const iconWidth = drawIcon(rawSection.icon, builder, options);
+        const iconWidth = await drawIcon(rawSection.icon, builder, options);
         const fontConfig = await getTextStyleConfig(rawSection.style, builder);
 
         await builder.drawWrappedText(text, {
@@ -324,7 +324,7 @@ const pdfSectionRenderers: Record<StructuredRenderSection['type'], PdfSectionRen
         const tagHeight = lines.length * lineHeight + padding;
         const tagColors = await getPdfTagColors(rawSection.color);
 
-        builder.ensureSpace(tagHeight);
+        await builder.ensureSpace(tagHeight);
 
         builder.drawRect({
             x: builder.contentX,
@@ -367,7 +367,7 @@ const pdfSectionRenderers: Record<StructuredRenderSection['type'], PdfSectionRen
         });
         const totalHeight = codeHeight + padding * 2;
 
-        builder.ensureSpace(Math.min(totalHeight, builder.lineHeight(pdfFontSizes.code) * 3));
+        await builder.ensureSpace(Math.min(totalHeight, builder.lineHeight(pdfFontSizes.code) * 3));
 
         builder.drawRect({
             x: builder.contentX,
@@ -421,9 +421,9 @@ const pdfSectionRenderers: Record<StructuredRenderSection['type'], PdfSectionRen
             }
 
             const lineH = builder.lineHeight(pdfFontSizes.body);
-            builder.ensureSpace(lineH);
+            await builder.ensureSpace(lineH);
 
-            const itemIconWidth = drawIcon(item.icon, builder, options);
+            const itemIconWidth = await drawIcon(item.icon, builder, options);
 
             if (!itemIconWidth) {
                 await builder.drawTextLine('\u2022', {
@@ -487,8 +487,8 @@ const pdfSectionRenderers: Record<StructuredRenderSection['type'], PdfSectionRen
         await renderSource(rawSection, builder, options);
     },
 
-    icon(rawSection, builder, options) {
-        const iconWidth = drawIcon(rawSection, builder, options);
+    async icon(rawSection, builder, options) {
+        const iconWidth = await drawIcon(rawSection, builder, options);
 
         if (iconWidth) {
             builder.advanceCursor(builder.lineHeight(pdfFontSizes.body));
@@ -564,11 +564,11 @@ const iconSize = 10;
  * Draw an icon SVG at the current cursor position. Returns the width consumed (0 if no icon was
  * drawn).
  */
-function drawIcon(
+async function drawIcon(
     iconSection: Readonly<StructuredRenderIcon> | undefined | null,
     builder: PdfDocumentBuilder,
     options: Readonly<RenderOptions>,
-): number {
+): Promise<number> {
     if (!iconSection || !iconSection.iconKey) {
         return 0;
     }
@@ -596,7 +596,7 @@ function drawIcon(
     });
 
     const lineH = builder.lineHeight(pdfFontSizes.body);
-    builder.ensureSpace(lineH);
+    await builder.ensureSpace(lineH);
 
     try {
         /** Align icon vertically with text. */
@@ -701,7 +701,7 @@ async function renderHorizontalTable({
 
             if (text) {
                 const lineH = builder.lineHeight(styleConfig.size);
-                builder.ensureSpace(lineH);
+                await builder.ensureSpace(lineH);
                 await builder.drawWrappedText(text, {
                     font: builder.fonts.bold,
                     size: styleConfig.size,

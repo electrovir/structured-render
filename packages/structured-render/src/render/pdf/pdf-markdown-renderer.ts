@@ -17,6 +17,8 @@ export async function renderMarkdownTokensToPdf(
     builder: PdfDocumentBuilder,
 ): Promise<void> {
     const tokens = marked.lexer(markdown);
+    /** The lexer decodes HTML entities, which can reveal emojis that aren't in the raw markdown. */
+    await builder.loadEmojis(tokens);
     await renderBlockTokens(tokens, builder);
 }
 
@@ -35,7 +37,7 @@ async function renderBlockToken(token: Token, builder: PdfDocumentBuilder): Prom
         const fontSize = getHeadingFontSize(headingToken.depth);
         const lineH = builder.lineHeight(fontSize);
 
-        builder.ensureSpace(lineH + sectionGap);
+        await builder.ensureSpace(lineH + sectionGap);
         builder.advanceCursor(sectionGap / 2);
 
         const segments = await flattenInlineTokens(headingToken.tokens, builder, {
@@ -98,7 +100,7 @@ async function renderBlockToken(token: Token, builder: PdfDocumentBuilder): Prom
         });
         const totalHeight = codeHeight + padding * 2;
 
-        builder.ensureSpace(Math.min(totalHeight, builder.lineHeight(pdfFontSizes.code) * 3));
+        await builder.ensureSpace(Math.min(totalHeight, builder.lineHeight(pdfFontSizes.code) * 3));
 
         builder.drawRect({
             x: builder.contentX,
@@ -169,7 +171,7 @@ async function renderBlockToken(token: Token, builder: PdfDocumentBuilder): Prom
             const bullet = listToken.ordered ? `${(listToken.start || 1) + index}.` : '\u2022';
             const lineH = builder.lineHeight(pdfFontSizes.body);
 
-            builder.ensureSpace(lineH);
+            await builder.ensureSpace(lineH);
 
             await builder.drawTextLine(bullet, {
                 font: builder.fonts.regular,
@@ -188,7 +190,7 @@ async function renderBlockToken(token: Token, builder: PdfDocumentBuilder): Prom
 
         builder.advanceCursor(sectionGap / 2);
     } else if (token.type === 'hr') {
-        builder.ensureSpace(sectionGap);
+        await builder.ensureSpace(sectionGap);
         builder.advanceCursor(sectionGap / 2);
         await builder.drawLine({
             x1: builder.contentX,
@@ -413,7 +415,7 @@ async function renderTextSegments({
             return;
         }
 
-        builder.ensureSpace(lineH);
+        await builder.ensureSpace(lineH);
 
         for (const entry of currentLine) {
             await builder.drawTextLine(entry.text, {
@@ -547,58 +549,60 @@ async function renderImageFromUrl({
     altText,
     builder,
 }: Readonly<{url: string; altText: string; builder: PdfDocumentBuilder}>): Promise<void> {
-    try {
-        const response = await fetch(url);
+    const image = await embedImageFromUrl(url, builder);
 
-        if (!response.ok) {
-            await builder.drawWrappedText(`[${altText}]`, {
-                font: builder.fonts.italic,
-                size: pdfFontSizes.body,
-                color: (await getPdfColors()).gray,
-            });
-            return;
-        }
-
-        const contentType = response.headers.get('content-type') || '';
-        const arrayBuffer = await response.arrayBuffer();
-        const imageBytes = new Uint8Array(arrayBuffer);
-
-        let image: Awaited<ReturnType<typeof builder.pdfDoc.embedPng>>;
-
-        if (contentType.includes('png')) {
-            image = await builder.pdfDoc.embedPng(imageBytes);
-        } else if (contentType.includes('jpeg') || contentType.includes('jpg')) {
-            image = await builder.pdfDoc.embedJpg(imageBytes);
-        } else {
-            /** Try PNG first, fall back to JPEG. */
-            try {
-                image = await builder.pdfDoc.embedPng(imageBytes);
-            } catch {
-                image = await builder.pdfDoc.embedJpg(imageBytes);
-            }
-        }
-
-        const maxWidth = builder.contentWidth;
-        const maxHeight = 300;
-        const scale = Math.min(maxWidth / image.width, maxHeight / image.height, 1);
-        const drawWidth = image.width * scale;
-        const drawHeight = image.height * scale;
-
-        builder.ensureSpace(drawHeight + sectionGap);
-
-        builder.getPage().drawImage(image, {
-            x: builder.contentX,
-            y: builder.getCursorY() - drawHeight,
-            width: drawWidth,
-            height: drawHeight,
-        });
-
-        builder.advanceCursor(drawHeight + sectionGap / 2);
-    } catch {
+    if (!image) {
         await builder.drawWrappedText(`[${altText}]`, {
             font: builder.fonts.italic,
             size: pdfFontSizes.body,
             color: (await getPdfColors()).gray,
         });
+        return;
+    }
+
+    const maxWidth = builder.contentWidth;
+    const maxHeight = 300;
+    const scale = Math.min(maxWidth / image.width, maxHeight / image.height, 1);
+    const drawWidth = image.width * scale;
+    const drawHeight = image.height * scale;
+
+    await builder.ensureSpace(drawHeight + sectionGap);
+
+    builder.getPage().drawImage(image, {
+        x: builder.contentX,
+        y: builder.getCursorY() - drawHeight,
+        width: drawWidth,
+        height: drawHeight,
+    });
+
+    builder.advanceCursor(drawHeight + sectionGap / 2);
+}
+
+/** Returns `undefined` if the image can't be fetched or isn't a readable PNG or JPEG. */
+async function embedImageFromUrl(url: string, builder: PdfDocumentBuilder) {
+    try {
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            return undefined;
+        }
+
+        const contentType = response.headers.get('content-type') || '';
+        const imageBytes = new Uint8Array(await response.arrayBuffer());
+
+        if (contentType.includes('png')) {
+            return await builder.pdfDoc.embedPng(imageBytes);
+        } else if (contentType.includes('jpeg') || contentType.includes('jpg')) {
+            return await builder.pdfDoc.embedJpg(imageBytes);
+        }
+
+        /** Try PNG first, fall back to JPEG. */
+        try {
+            return await builder.pdfDoc.embedPng(imageBytes);
+        } catch {
+            return await builder.pdfDoc.embedJpg(imageBytes);
+        }
+    } catch {
+        return undefined;
     }
 }

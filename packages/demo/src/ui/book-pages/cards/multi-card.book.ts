@@ -354,270 +354,270 @@ export const multiCardMock: StructuredRenderData<keyof typeof demoIcons> = [
                 direction: StructuredRenderCellDirection.Vertical,
                 headers: [
                     {
-                        key: 'age',
+                        key: 'auditNumber',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'Age',
+                            text: 'Audit Number',
                         },
                     },
                     {
-                        key: 'dateOfBirth',
+                        key: 'auditDate',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'DoB',
+                            text: 'Audit Date',
                         },
                     },
                     {
-                        key: 'bloodPressure',
+                        key: 'screenSize',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'Blood Pressure',
+                            text: 'Screen Size',
                         },
                     },
                     {
-                        key: 'bmi',
+                        key: 'pageWeight',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'BMI',
+                            text: 'Page Weight',
                         },
                     },
                     {
-                        key: 'heartRate',
+                        key: 'requestCount',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'Heart Rate',
+                            text: 'Request Count',
                         },
                     },
                     {
-                        key: 'oxygenSaturation',
+                        key: 'cacheHitRate',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'Oxygen Saturation',
+                            text: 'Cache Hit Rate',
                         },
                     },
                     {
-                        key: 'pain',
+                        key: 'visualPolish',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'Pain',
+                            text: 'Visual Polish',
                         },
                     },
                     {
-                        key: 'language',
+                        key: 'browser',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'Language',
+                            text: 'Browser',
                         },
                     },
                     {
-                        key: 'respiratory',
+                        key: 'frameRate',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'Respiratory Rate',
+                            text: 'Frame Rate',
                         },
                     },
                     {
-                        key: 'sex',
+                        key: 'theme',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'Sex',
+                            text: 'Theme',
                         },
                     },
                     {
-                        key: 'temperature',
+                        key: 'scriptTime',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'Temperature',
+                            text: 'Script Time',
                         },
                     },
                     {
-                        key: 'weight',
+                        key: 'fontFiles',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'Weight',
+                            text: 'Font Files',
                         },
                     },
                     {
-                        key: 'height',
+                        key: 'domDepth',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'Height',
+                            text: 'DOM Depth',
                         },
                     },
                     {
-                        key: 'zipCode',
+                        key: 'region',
                         text: {
                             type: StructuredRenderSectionType.text,
-                            text: 'Zip Code',
+                            text: 'Test Region',
                         },
                     },
                 ],
                 entries: [
                     {
                         data: {
-                            age: {
+                            auditNumber: {
                                 type: StructuredRenderSectionType.text,
-                                text: '72',
+                                text: '14',
                                 sources: [
                                     {
                                         type: StructuredRenderSectionType.source,
-                                        fileName: 'intake-form.pdf',
+                                        fileName: 'audit-settings.pdf',
                                         pageNumbers: [
                                             1,
                                         ],
-                                        quote: 'Age: 72',
+                                        quote: 'Audit: 14',
                                     },
                                 ],
                             },
-                            dateOfBirth: {
+                            auditDate: {
                                 type: StructuredRenderSectionType.text,
-                                text: '01/15/1954',
+                                text: '02/10/2026',
                                 sources: [
                                     {
                                         type: StructuredRenderSectionType.source,
-                                        fileName: 'intake-form.pdf',
+                                        fileName: 'audit-settings.pdf',
                                         pageNumbers: [
                                             1,
                                         ],
-                                        quote: 'DOB: 01/15/1954',
+                                        quote: 'Date: 02/10/2026',
                                     },
                                 ],
                             },
-                            bloodPressure: {
+                            screenSize: {
                                 type: StructuredRenderSectionType.text,
-                                text: '130 / 85',
+                                text: '390 / 844',
                                 sources: [
                                     {
                                         type: StructuredRenderSectionType.source,
-                                        fileName: 'vitals-chart.pdf',
+                                        fileName: 'load-trace.pdf',
                                         pageNumbers: [
                                             2,
                                         ],
-                                        quote: 'BP: 130/85 mmHg',
+                                        quote: 'Viewport: 390x844',
                                     },
                                 ],
                             },
-                            bmi: {
+                            pageWeight: {
                                 type: StructuredRenderSectionType.text,
-                                text: '27.3',
+                                text: '1.8 MB',
                                 sources: [
                                     {
                                         type: StructuredRenderSectionType.source,
-                                        fileName: 'vitals-chart.pdf',
+                                        fileName: 'load-trace.pdf',
                                         pageNumbers: [
                                             2,
                                         ],
-                                        quote: 'BMI: 27.3',
+                                        quote: 'Total transfer: 1.8 MB',
                                     },
                                 ],
                             },
-                            heartRate: {
+                            requestCount: {
                                 type: StructuredRenderSectionType.text,
-                                text: '78 bpm',
+                                text: '64 requests',
                                 sources: [
                                     {
                                         type: StructuredRenderSectionType.source,
-                                        fileName: 'vitals-chart.pdf',
+                                        fileName: 'load-trace.pdf',
                                         pageNumbers: [
                                             2,
                                         ],
-                                        quote: 'HR: 78 bpm',
+                                        quote: 'Requests: 64',
                                     },
                                 ],
                             },
-                            height: {
+                            cacheHitRate: {
                                 type: StructuredRenderSectionType.text,
-                                text: '170 cm',
-                            },
-                            oxygenSaturation: {
-                                type: StructuredRenderSectionType.text,
-                                text: '96%, on room air',
+                                text: '91%, on repeat visit',
                                 sources: [
                                     {
                                         type: StructuredRenderSectionType.source,
-                                        fileName: 'vitals-chart.pdf',
+                                        fileName: 'load-trace.pdf',
                                         pageNumbers: [
                                             2,
                                         ],
-                                        quote: 'SpO2: 96% on RA',
+                                        quote: 'Cache hits: 91% (repeat)',
                                     },
                                 ],
                             },
-                            pain: {
+                            visualPolish: {
                                 type: StructuredRenderSectionType.text,
                                 text: '4/10',
                                 sources: [
                                     {
                                         type: StructuredRenderSectionType.source,
-                                        fileName: 'nursing-notes.pdf',
+                                        fileName: 'reviewer-notes.pdf',
                                         pageNumbers: [
                                             3,
                                         ],
-                                        quote: 'Pain score: 4/10',
+                                        quote: 'Visual polish: 4/10',
                                     },
                                 ],
                             },
-                            language: {
+                            browser: {
                                 type: StructuredRenderSectionType.text,
-                                text: 'English',
+                                text: 'Firefox',
                             },
-                            respiratory: {
+                            frameRate: {
                                 type: StructuredRenderSectionType.text,
-                                text: '18 breaths/min',
+                                text: '58 frames/sec',
                                 sources: [
                                     {
                                         type: StructuredRenderSectionType.source,
-                                        fileName: 'vitals-chart.pdf',
+                                        fileName: 'load-trace.pdf',
                                         pageNumbers: [
                                             2,
                                         ],
-                                        quote: 'RR: 18 breaths/min',
+                                        quote: 'Scroll: 58 frames/sec',
                                     },
                                 ],
                             },
-                            sex: {
+                            theme: {
                                 type: StructuredRenderSectionType.text,
-                                text: 'Male',
+                                text: 'Dark',
                             },
-                            temperature: {
+                            scriptTime: {
                                 type: StructuredRenderSectionType.text,
-                                text: '98.6 °F',
+                                text: '310 ms',
                                 sources: [
                                     {
                                         type: StructuredRenderSectionType.source,
-                                        fileName: 'vitals-chart.pdf',
+                                        fileName: 'load-trace.pdf',
                                         pageNumbers: [
                                             2,
                                         ],
-                                        quote: 'Temp: 98.6°F',
+                                        quote: 'Scripting: 310 ms',
                                     },
                                 ],
                             },
-                            weight: {
+                            fontFiles: {
                                 type: StructuredRenderSectionType.text,
-                                text: '185 lbs',
+                                text: '85 KB',
                                 sources: [
                                     {
                                         type: StructuredRenderSectionType.source,
-                                        fileName: 'vitals-chart.pdf',
+                                        fileName: 'load-trace.pdf',
                                         pageNumbers: [
                                             2,
                                         ],
-                                        quote: 'Weight: 185 lbs',
+                                        quote: 'Fonts: 85 KB',
                                     },
                                 ],
                             },
-                            zipCode: {
+                            domDepth: {
                                 type: StructuredRenderSectionType.text,
-                                text: '90210',
+                                text: '17 levels',
+                            },
+                            region: {
+                                type: StructuredRenderSectionType.text,
+                                text: 'us-west',
                                 sources: [
                                     {
                                         type: StructuredRenderSectionType.source,
-                                        fileName: 'intake-form.pdf',
+                                        fileName: 'audit-settings.pdf',
                                         pageNumbers: [
                                             1,
                                         ],
-                                        quote: 'Zip: 90210',
+                                        quote: 'Region: us-west',
                                     },
                                 ],
                             },
