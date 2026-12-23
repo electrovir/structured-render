@@ -1,4 +1,9 @@
-import {type MaybeArray, type MaybePromise, type PartialWithUndefined} from '@augment-vir/common';
+import {
+    type MaybeArray,
+    type MaybePromise,
+    type PartialWithUndefined,
+    type SelectFrom,
+} from '@augment-vir/common';
 import {type CSSResult} from 'element-vir';
 import {LoaderAnimated24Icon, LucideEyeIcon, LucideFileSearchIcon, type ViraIconSvg} from 'vira';
 import {type StructuredRenderCard} from '../structured-render-data/structured-render-card.js';
@@ -58,9 +63,8 @@ export type RenderOptions<IconKey extends string = string> = Readonly<{
  *
  * @category Internal
  */
-export type WithRequiredIcons<Options extends Pick<RenderOptions<any>, 'icons'>> = Readonly<
-    PartialWithUndefined<Options> & Pick<Options, 'icons'>
->;
+export type WithRequiredIcons<Options extends SelectFrom<RenderOptions<any>, {icons: true}>> =
+    Readonly<PartialWithUndefined<Options> & {icons: Options['icons']}>;
 
 /**
  * Default base option values for Structured Render rendering.

@@ -20,9 +20,9 @@ import {
 import {compareImages} from '@virmator/test/dist/web-screenshot-plugin/compare-images.js';
 import {existsSync} from 'node:fs';
 import {cp, mkdir, readFile, writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
 import {pdf} from 'pdf-to-img';
-import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import {ViraColorVariant} from 'vira';
 import {renderToPdf, StructuredRenderSectionType, type StructuredRenderData} from '../index.js';
 import {StructuredRenderCellDirection} from '../structured-render-data/sections/table.section.js';
@@ -41,6 +41,14 @@ import {defaultRenderOptions, type RenderPdfOptions} from './render-types.js';
 
 // cspell:word keycap
 
+/**
+ * Loads the copy of Pdf.js that `pdf-to-img` uses. Pdf.js keeps its worker on `globalThis`, so a
+ * second version in the same process gets the first version's worker and throws.
+ */
+const {getDocument} = (await import(
+    createRequire(import.meta.resolve('pdf-to-img')).resolve('pdfjs-dist/legacy/build/pdf.mjs')
+)) as typeof import('pdfjs-dist/legacy/build/pdf.mjs');
+
 const monoRepoDirPath = resolve(import.meta.dirname, '..', '..', '..', '..');
 const notCommittedDirPath = join(monoRepoDirPath, '.not-committed');
 const testOutputDirPath = join(notCommittedDirPath, 'tests');
@@ -53,7 +61,7 @@ function getPageFontRefs(builder: PdfDocumentBuilder) {
             .node.Resources()
             ?.lookup(PDFName.of('Font'), PDFDict)
             .values()
-            .map(String) ?? []
+            .map(String) || []
     );
 }
 

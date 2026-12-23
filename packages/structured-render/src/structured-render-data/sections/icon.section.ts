@@ -1,5 +1,5 @@
 import {check} from '@augment-vir/assert';
-import {addSuffix, mapObjectValues} from '@augment-vir/common';
+import {addSuffix, mapObjectValues, type SelectFrom} from '@augment-vir/common';
 import {
     enumShape,
     exactShape,
@@ -62,7 +62,7 @@ export const structuredRenderIconShape = createStructuredRenderIconShape();
  */
 export function createStructuredRenderIcon(
     iconSection: Readonly<StructuredRenderIcon>,
-    {icons}: Readonly<Pick<RenderOptions, 'icons'>>,
+    {icons}: Readonly<SelectFrom<RenderOptions, {icons: true}>>,
 ) {
     const icon = icons[iconSection.iconKey];
     if (!icon) {

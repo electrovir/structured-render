@@ -255,7 +255,7 @@ async function flattenInlineTokens(
             segments.push({
                 text: textToken.text,
                 font: getInlineFont(builder, context),
-                color: context.color ?? colors.black,
+                color: context.color || colors.black,
             });
 
             if (textToken.tokens) {
@@ -279,7 +279,7 @@ async function flattenInlineTokens(
             segments.push({
                 text: (token as Tokens.Codespan).text,
                 font: builder.fonts.mono,
-                color: context.color ?? colors.black,
+                color: context.color || colors.black,
             });
         } else if (token.type === 'link') {
             segments.push(
@@ -301,7 +301,7 @@ async function flattenInlineTokens(
             segments.push({
                 text: '\n',
                 font: getInlineFont(builder, context),
-                color: context.color ?? colors.black,
+                color: context.color || colors.black,
             });
         } else if (token.type === 'del') {
             segments.push(
@@ -314,7 +314,7 @@ async function flattenInlineTokens(
             segments.push({
                 text: token.text,
                 font: getInlineFont(builder, context),
-                color: context.color ?? colors.black,
+                color: context.color || colors.black,
             });
         }
     }

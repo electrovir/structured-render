@@ -1,6 +1,6 @@
 {
     "name": "@evir/scripts",
-    "version": "2.17.2",
+    "version": "2.18.0",
     "private": true,
     "homepage": "https://github.com/electrovir/structured-render",
     "bugs": {
@@ -23,13 +23,13 @@
         "test": "exit 0"
     },
     "dependencies": {
-        "@augment-vir/common": "^32.8.0",
-        "@augment-vir/node": "^32.8.0",
+        "@augment-vir/common": "^32.10.0",
+        "@augment-vir/node": "^32.10.0",
         "element-vir": "^27.0.2",
-        "tsx": "^4.23.15"
+        "tsx": "^4.23.16"
     },
     "devDependencies": {
-        "@types/node": "^26.6.11"
+        "@types/node": "^26.6.12"
     },
     "engines": {
         "node": ">=22"

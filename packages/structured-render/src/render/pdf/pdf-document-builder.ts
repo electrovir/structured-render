@@ -1,5 +1,10 @@
 import {assertWrap, check} from '@augment-vir/assert';
-import {getObjectTypedValues, mapObjectValues, omitObjectKeys} from '@augment-vir/common';
+import {
+    getObjectTypedValues,
+    mapObjectValues,
+    omitObjectKeys,
+    type SelectFrom,
+} from '@augment-vir/common';
 import {type Color, type PDFDocument, type PDFFont, type PDFPage} from '@cantoo/pdf-lib';
 import {type PdfPageHeaderCallback, type PdfPageHeaderFonts} from '../pdf-page-header.js';
 import {type RenderPdfOptions} from '../render-types.js';
@@ -127,7 +132,7 @@ export class PdfDocumentBuilder {
         pageHeader,
         loadEmojiPng,
     }: Readonly<
-        Pick<RenderPdfOptions, 'pageHeader' | 'loadEmojiPng'>
+        SelectFrom<RenderPdfOptions, {pageHeader: true; loadEmojiPng: true}>
     > = {}): Promise<PdfDocumentBuilder> {
         const {PDFDocument, StandardFonts} = await import('@cantoo/pdf-lib');
 
@@ -258,7 +263,7 @@ export class PdfDocumentBuilder {
                 y: y ?? this.cursorY - size,
                 size,
                 font: run.font,
-                color: color ?? colors.black,
+                color: color || colors.black,
             });
             runX += run.font.widthOfTextAtSize(run.text, size);
         }
@@ -370,7 +375,7 @@ export class PdfDocumentBuilder {
                 y: y2,
             },
             thickness: thickness ?? 0.5,
-            color: color ?? colors.tableBorder,
+            color: color || colors.tableBorder,
         });
     }
 
@@ -856,7 +861,7 @@ async function addFallbackFontsToPage(page: PDFPage, defaultFont: PDFFont) {
 
     page.drawText = (text, options = {}) => {
         /** Not `page.getFont()`, which would embed one more copy of Helvetica in the document. */
-        const font = options.font ?? page['font'] ?? defaultFont;
+        const font = options.font || page['font'] || defaultFont;
         const size = options.size || page['fontSize'];
         const spacing = options.characterSpacing ?? 0;
 
@@ -918,7 +923,7 @@ const fontCharacterSets = new WeakMap<PDFFont, Set<number>>();
 
 function canEncode(font: PDFFont, char: string) {
     const existing = fontCharacterSets.get(font);
-    const characterSet = existing ?? new Set(font.getCharacterSet());
+    const characterSet = existing || new Set(font.getCharacterSet());
     if (!existing) {
         fontCharacterSets.set(font, characterSet);
     }
